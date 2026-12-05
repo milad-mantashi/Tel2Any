@@ -18,6 +18,7 @@ data class CallRow(
     val direction: String, val held: Boolean, val since: Long?
 )
 
+data class RecentCallRow(val id: Long, val number: String, val name: String?, val date: Long, val duration: Int, val type: Int, val sub: Int?)
 data class ContactRow(val id: Long, val name: String, val numbers: List<String>)
 
 interface ClientLink {
@@ -32,6 +33,7 @@ interface ClientLink {
 class ClientModel(val link: ClientLink) {
     val sms = ConcurrentHashMap<Long, SmsRow>()
     val calls = ConcurrentHashMap<String, CallRow>()
+    val callHistory = ConcurrentHashMap<Long, RecentCallRow>()
     val contacts = ConcurrentHashMap<Long, ContactRow>()
     val listeners = CopyOnWriteArrayList<() -> Unit>()
     @Volatile var status = "Not connected"
@@ -83,7 +85,10 @@ class ClientModel(val link: ClientLink) {
                 for (i in 0 until ids.length()) sms.remove(ids.optLong(i))
             }
             T.CALLS_BATCH -> m.b.optJSONArray("items")?.let { array ->
-                for (i in 0 until array.length()) array.optJSONObject(i)?.let(::putCall)
+                for (i in 0 until array.length()) array.optJSONObject(i)?.let(::putCallHistory)
+            }
+            T.CALLS_DELETED -> m.b.optJSONArray("ids")?.let { ids ->
+                for (i in 0 until ids.length()) callHistory.remove(ids.optLong(i))
             }
             T.CALL_STATE -> {
                 m.b.optJSONObject("call")?.let(::putCall)
@@ -136,6 +141,12 @@ class ClientModel(val link: ClientLink) {
         )
         sms[row.id] = row
         if (notify && !row.read && row.box == 1) onIncomingSms?.invoke(row)
+    }
+
+    private fun putCallHistory(o: JSONObject) {
+        val row = RecentCallRow(o.optLong("id"), o.optString("num"), o.optString("name").takeIf(String::isNotBlank),
+            o.optLong("date"), o.optInt("dur"), o.optInt("type"), if (o.has("sub")) o.optInt("sub") else null)
+        callHistory[row.id] = row
     }
 
     private fun putCall(o: JSONObject) {
