@@ -141,7 +141,7 @@ class AppWindow(
 
     private fun callsPanel(): JPanel {
         val p = JPanel(BorderLayout(8, 8))
-        callsTable.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        callsTable.selectionModel.selectionMode = ListSelectionModel.SINGLE_SELECTION
         p.add(JScrollPane(callsTable), BorderLayout.CENTER)
         val actions = JPanel(FlowLayout(FlowLayout.LEADING))
         actions.add(JLabel("Number:"))
@@ -164,7 +164,7 @@ class AppWindow(
         val tableModel = RecentCallsTableModel()
         val table = JTable(tableModel)
         table.setAutoCreateRowSorter(true)
-        table.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        table.selectionModel.selectionMode = ListSelectionModel.SINGLE_SELECTION
         val p = JPanel(BorderLayout(8, 8))
         p.add(JScrollPane(table), BorderLayout.CENTER)
         p.add(actionButton("Call selected") {
@@ -176,7 +176,7 @@ class AppWindow(
 
     private fun messagesPanel(): JPanel {
         val p = JPanel(BorderLayout(8, 8))
-        messagesTable.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        messagesTable.selectionModel.selectionMode = ListSelectionModel.SINGLE_SELECTION
         messagesTable.setAutoCreateRowSorter(true)
         p.add(JScrollPane(messagesTable), BorderLayout.CENTER)
         val compose = JPanel(BorderLayout(6, 6))
