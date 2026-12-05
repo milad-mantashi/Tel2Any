@@ -61,7 +61,8 @@ private fun strings(v: Any?): List<String> = when (v) {
 class BluezGattClient(
     private val log: (String) -> Unit,
     private val bytesReceived: (ByteArray) -> Unit,
-    private val onDisconnected: (String) -> Unit
+    private val onDisconnected: (String) -> Unit,
+    private val onReady: (BluezGattClient) -> Unit
 ) : BytePipe, Closeable {
     override val label = "Bluetooth LE / GATT"
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "tether-bluez").apply { isDaemon = true } }
@@ -144,6 +145,7 @@ class BluezGattClient(
         tx?.StartNotify()
         runCatching { adapter.StopDiscovery() }
         log("Bluetooth link ready (GATT)")
+        onReady(this)
     }
 
     private fun findCharacteristic(
@@ -193,8 +195,6 @@ class BluezGattClient(
         executor.shutdownNow()
     }
 
-    override fun closeQuietly() = close()
-    override fun close() = closeQuietly()
 
     companion object {
         const val TETHER_SERVICE = "5abf5c3c-2bf1-4b1c-9e8e-5d153f835bd5"
