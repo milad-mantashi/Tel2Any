@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Linux desktop
+
+- An initial Linux desktop client is available under `linux/`. It connects to the Android SIM phone over Bluetooth LE, shows live and recent calls, supports dialing, answering, rejecting, holding and hanging up, and provides SMS inbox, conversation viewing, reply and new-message flows with SIM selection. Calls use the shared protocol and codec core; two-way audio uses the desktop microphone and audio output.
+
 ### Android phone
 
 - "Show the call screen on this phone" switched off now also keeps the Android phone's screen off while a call rings
