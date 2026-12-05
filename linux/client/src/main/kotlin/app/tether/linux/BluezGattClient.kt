@@ -137,7 +137,7 @@ class BluezGattClient(
                 val bytes = signal.propertiesChanged["Value"]?.value
                 when (bytes) {
                     is ByteArray -> bytesReceived(bytes)
-                    is Iterable<*> -> bytesReceived(bytes.mapNotNull { (it as? Number)?.toByte() }.toByteArray())
+                    is List<*> -> bytesReceived(bytes.mapNotNull { item -> (item as? Number)?.toByte() }.toByteArray())
                 }
             }
         }
