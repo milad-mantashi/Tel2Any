@@ -19,6 +19,7 @@ data class CallRow(
 )
 
 data class RecentCallRow(val id: Long, val number: String, val name: String?, val date: Long, val duration: Int, val type: Int, val sub: Int?)
+data class SimChoice(val sub: Int?, val label: String) { override fun toString() = label }
 data class ContactRow(val id: Long, val name: String, val numbers: List<String>)
 
 interface ClientLink {
@@ -35,6 +36,7 @@ class ClientModel(val link: ClientLink) {
     val calls = ConcurrentHashMap<String, CallRow>()
     val callHistory = ConcurrentHashMap<Long, RecentCallRow>()
     val contacts = ConcurrentHashMap<Long, ContactRow>()
+    val sims = CopyOnWriteArrayList<SimChoice>()
     val listeners = CopyOnWriteArrayList<() -> Unit>()
     @Volatile var status = "Not connected"
         private set
@@ -66,6 +68,18 @@ class ClientModel(val link: ClientLink) {
         when (m.t) {
             T.STATUS -> {
                 masterName = m.b.optString("device", "")
+                sims.clear()
+                sims.add(SimChoice(null, "Default SIM"))
+                m.b.optJSONArray("sims")?.let { array ->
+                    for (i in 0 until array.length()) array.optJSONObject(i)?.let { sim ->
+                        val sub = sim.optInt("sub", -1)
+                        if (sub >= 0) {
+                            val label = listOf(sim.optString("name"), sim.optString("carrier"))
+                                .filter(String::isNotBlank).distinct().joinToString(" · ").ifBlank { "SIM ${sim.optInt("slot") + 1}" }
+                            sims.add(SimChoice(sub, label))
+                        }
+                    }
+                }
                 status = buildString {
                     append(if (masterName.isBlank()) "Connected" else "Connected to $masterName")
                     val sims = m.b.optJSONArray("sims")
