@@ -13,6 +13,7 @@ import java.text.DateFormat
 import java.util.Date
 import javax.swing.BorderFactory
 import javax.swing.JButton
+import javax.swing.JComboBox
 import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JOptionPane
@@ -56,6 +57,8 @@ class AppWindow(
     private val callsTable = JTable(callsTableModel)
     private val messagesTable = JTable(messagesTableModel)
     private val numberInput = JTextField(18)
+    private val callSim = JComboBox<SimChoice>()
+    private val smsSim = JComboBox<SimChoice>()
     private val smsTo = JTextField(18)
     private val smsBody = JTextArea(4, 28)
     private val callAudio = CallAudio(link::sendAudio) { text -> setStatus(text) }
@@ -143,8 +146,9 @@ class AppWindow(
         val actions = JPanel(FlowLayout(FlowLayout.LEADING))
         actions.add(JLabel("Number:"))
         actions.add(numberInput)
+        actions.add(JLabel("SIM:")); actions.add(callSim)
         val dial = JButton("Call")
-        dial.addActionListener { model.dial(numberInput.text) }
+        dial.addActionListener { model.dial(numberInput.text, selectedSub(callSim)) }
         actions.add(dial)
         actions.add(actionButton("Answer") { selectedCall()?.let(model::answer) })
         actions.add(actionButton("Reject") { selectedCall()?.let(model::reject) })
@@ -179,6 +183,7 @@ class AppWindow(
         val fields = JPanel(FlowLayout(FlowLayout.LEADING))
         fields.add(JLabel("To:"))
         fields.add(smsTo)
+        fields.add(JLabel("SIM:")); fields.add(smsSim)
         fields.add(actionButton("Reply to selected") {
             selectedSms()?.let { smsTo.text = it.address }
         })
@@ -193,7 +198,7 @@ class AppWindow(
             if (to.isBlank() || body.isBlank()) {
                 JOptionPane.showMessageDialog(frame, "Enter a recipient and message first.")
             } else {
-                model.sendSms(to, body)
+                model.sendSms(to, body, selectedSub(smsSim))
                 smsBody.text = ""
                 setStatus("Sending SMS through the Android phone…")
             }
@@ -233,7 +238,7 @@ class AppWindow(
         val p = JPanel(BorderLayout(8, 8))
         p.add(JScrollPane(table), BorderLayout.CENTER)
         p.add(actionButton("Call selected") {
-            tableModel.contact(table.selectedRow)?.numbers?.firstOrNull()?.let(model::dial)
+            tableModel.contact(table.selectedRow)?.numbers?.firstOrNull()?.let { model.dial(it, selectedSub(callSim)) }
         }, BorderLayout.SOUTH)
         model.listeners += { SwingUtilities.invokeLater { tableModel.refreshRows() } }
         return p
@@ -253,7 +258,22 @@ class AppWindow(
         model.sms[id]
     }
 
+    private fun selectedSub(combo: JComboBox<SimChoice>): Int? = (combo.selectedItem as? SimChoice)?.sub
+
+    private fun refreshSimChoices() {
+        val options = model.sims.toList().ifEmpty { listOf(SimChoice(null, "Default SIM")) }
+        listOf(callSim, smsSim).forEach { combo ->
+            val current = combo.selectedItem as? SimChoice
+            if (combo.itemCount != options.size || (0 until combo.itemCount).map { combo.getItemAt(it) } != options) {
+                combo.removeAllItems()
+                options.forEach(combo::addItem)
+                combo.selectedItem = options.firstOrNull { it.sub == current?.sub } ?: options.first()
+            }
+        }
+    }
+
     private fun refresh() {
+        refreshSimChoices()
         callsTableModel.refresh(model.calls.values.toList())
         messagesTableModel.refresh(model.sms.values.toList())
         if (model.status.isNotBlank()) status.text = "  ${model.status}"
