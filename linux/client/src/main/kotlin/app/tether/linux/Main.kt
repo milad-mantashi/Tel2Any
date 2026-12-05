@@ -130,6 +130,7 @@ class AppWindow(
     private fun tabs(): JTabbedPane {
         val tabs = JTabbedPane()
         tabs.addTab("Calls", callsPanel())
+        tabs.addTab("Recent calls", recentCallsPanel())
         tabs.addTab("Messages", messagesPanel())
         tabs.addTab("Contacts", contactsPanel())
         return tabs
@@ -152,6 +153,20 @@ class AppWindow(
             selectedCall()?.let { model.setHeld(it, !it.held) }
         })
         p.add(actions, BorderLayout.SOUTH)
+        return p
+    }
+
+    private fun recentCallsPanel(): JPanel {
+        val tableModel = RecentCallsTableModel()
+        val table = JTable(tableModel)
+        table.setAutoCreateRowSorter(true)
+        table.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        val p = JPanel(BorderLayout(8, 8))
+        p.add(JScrollPane(table), BorderLayout.CENTER)
+        p.add(actionButton("Call selected") {
+            tableModel.numberAt(table.convertRowIndexToModel(table.selectedRow)).takeIf(String::isNotBlank)?.let(model::dial)
+        }, BorderLayout.SOUTH)
+        model.listeners += { SwingUtilities.invokeLater { tableModel.refresh(model.callHistory.values.toList()) } }
         return p
     }
 
@@ -272,6 +287,28 @@ private class CallsTableModel : AbstractTableModel() {
             2 -> if (c.direction == "in") "Incoming" else "Outgoing"
             3 -> ""
             else -> c.since?.let { DateFormat.getDateTimeInstance().format(Date(it)) }.orEmpty()
+        }
+    }
+}
+
+private class RecentCallsTableModel : AbstractTableModel() {
+    private val columns = arrayOf("Date", "Name / Number", "Type", "Duration")
+    private var rows = emptyList<RecentCallRow>()
+    fun refresh(all: List<RecentCallRow>) {
+        val next = all.sortedByDescending { it.date }
+        if (rows != next) { rows = next; fireTableDataChanged() }
+    }
+    fun numberAt(index: Int) = rows.getOrNull(index)?.number.orEmpty()
+    override fun getRowCount() = rows.size
+    override fun getColumnCount() = columns.size
+    override fun getColumnName(column: Int) = columns[column]
+    override fun getValueAt(rowIndex: Int, columnIndex: Int): Any {
+        val c = rows[rowIndex]
+        return when (columnIndex) {
+            0 -> DateFormat.getDateTimeInstance().format(Date(c.date))
+            1 -> c.name?.takeIf(String::isNotBlank)?.let { "$it  ·  ${c.number}" } ?: c.number
+            2 -> when (c.type) { 1 -> "Incoming"; 2 -> "Outgoing"; 3 -> "Missed"; 5 -> "Rejected"; else -> "Call" }
+            else -> "${c.duration}s"
         }
     }
 }
