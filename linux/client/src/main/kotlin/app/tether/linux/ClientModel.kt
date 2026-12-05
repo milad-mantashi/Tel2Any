@@ -29,7 +29,7 @@ interface ClientLink {
     fun close()
 }
 
-class ClientModel(private val link: ClientLink) {
+class ClientModel(val link: ClientLink) {
     val sms = ConcurrentHashMap<Long, SmsRow>()
     val calls = ConcurrentHashMap<String, CallRow>()
     val contacts = ConcurrentHashMap<Long, ContactRow>()
