@@ -8,6 +8,8 @@ import app.tether.core.AudioFrame
 import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
@@ -21,29 +23,34 @@ import javax.sound.sampled.TargetDataLine
  */
 class CallAudio(private val send: (AudioFrame) -> Boolean, private val notify: (String) -> Unit) : Closeable {
     private val running = AtomicBoolean(false)
+    private val playout = ArrayBlockingQueue<ShortArray>(10)
     @Volatile private var uplink = false
     @Volatile private var decoder: VoiceCodec? = null
     @Volatile private var encoder: VoiceCodec? = null
     @Volatile private var input: TargetDataLine? = null
     @Volatile private var output: SourceDataLine? = null
+    @Volatile private var codecRate = 16000
+    @Volatile private var captureRate = 16000
+    @Volatile private var playbackRate = 16000
     private var txSeq = 0
 
     @Synchronized
     fun start(settings: org.json.JSONObject) {
         stop()
         val codecName = settings.optString("codec", "opus")
-        val rate = settings.optInt("rate", if (codecName == "pcmu") 8000 else 16000)
-        decoder = if (codecName == "pcmu") PcmuCodec() else OpusCodec(rate)
-        encoder = if (codecName == "pcmu") PcmuCodec() else OpusCodec(rate)
+        codecRate = settings.optInt("rate", if (codecName == "pcmu") 8000 else 16000)
+        decoder = if (codecName == "pcmu") PcmuCodec() else OpusCodec(codecRate)
+        encoder = if (codecName == "pcmu") PcmuCodec() else OpusCodec(codecRate)
         uplink = settings.optBoolean("up", true)
-        val format = AudioFormat(rate.toFloat(), 16, 1, true, false)
         try {
-            val inInfo = DataLine.Info(TargetDataLine::class.java, format)
-            val outInfo = DataLine.Info(SourceDataLine::class.java, format)
-            input = (AudioSystem.getLine(inInfo) as TargetDataLine).apply { open(format); start() }
-            output = (AudioSystem.getLine(outInfo) as SourceDataLine).apply { open(format); start() }
+            val (mic, micRate) = openInput(codecRate)
+            val (speaker, speakerRate) = openOutput(codecRate)
+            input = mic; captureRate = micRate
+            output = speaker; playbackRate = speakerRate
+            playout.clear()
             running.set(true)
             Thread(::captureLoop, "tether-linux-mic").apply { isDaemon = true; start() }
+            Thread(::playoutLoop, "tether-linux-speaker").apply { isDaemon = true; start() }
             notify("Call audio ready")
         } catch (e: Exception) {
             running.set(false)
@@ -54,17 +61,29 @@ class CallAudio(private val send: (AudioFrame) -> Boolean, private val notify: (
 
     fun setUplink(on: Boolean) { uplink = on }
 
+    /** Called by the protocol reader. Decoding and playback are queued away from the Bluetooth signal thread. */
     fun receive(frame: AudioFrame) {
         if (!running.get()) return
         val pcm = decoder?.decode(frame.payload) ?: return
-        val bytes = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-        pcm.forEach(bytes::putShort)
-        output?.write(bytes.array(), 0, bytes.position())
+        val playback = if (codecRate == playbackRate) pcm else Resample.linear(pcm, codecRate, playbackRate)
+        if (!playout.offer(playback)) {
+            playout.poll()
+            playout.offer(playback)
+        }
+    }
+
+    private fun playoutLoop() {
+        while (running.get()) {
+            val pcm = try { playout.poll(100, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null } ?: continue
+            val bytes = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            pcm.forEach(bytes::putShort)
+            runCatching { output?.write(bytes.array(), 0, bytes.position()) }
+                .onFailure { notify("Linux speaker stopped: ${it.message}") }
+        }
     }
 
     private fun captureLoop() {
-        val rate = encoder?.rate ?: 16000
-        val frameSamples = rate / 50
+        val frameSamples = captureRate / 50
         val pcmBytes = ByteArray(frameSamples * 2)
         while (running.get()) {
             val line = input ?: break
@@ -75,18 +94,46 @@ class CallAudio(private val send: (AudioFrame) -> Boolean, private val notify: (
                 n += read
             }
             if (n != pcmBytes.size || !uplink) continue
-            val pcm = ShortArray(frameSamples)
+            val source = ShortArray(frameSamples)
             val b = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
-            for (i in pcm.indices) pcm[i] = b.short
+            for (i in source.indices) source[i] = b.short
+            val pcm = if (captureRate == codecRate) source else Resample.linear(source, captureRate, codecRate)
             encoder?.encode(pcm)?.forEach { bytes ->
                 send(AudioFrame(encoder?.id ?: AudioFrame.OPUS, txSeq++ and 0xffff, bytes))
             }
         }
     }
 
+    private fun openInput(preferredRate: Int): Pair<TargetDataLine, Int> {
+        var failure: Exception? = null
+        for (rate in listOf(preferredRate, 48000, 44100).distinct()) {
+            try {
+                val format = AudioFormat(rate.toFloat(), 16, 1, true, false)
+                val line = AudioSystem.getLine(DataLine.Info(TargetDataLine::class.java, format)) as TargetDataLine
+                line.open(format); line.start()
+                return line to rate
+            } catch (e: Exception) { failure = e }
+        }
+        throw failure ?: IllegalStateException("No microphone is available")
+    }
+
+    private fun openOutput(preferredRate: Int): Pair<SourceDataLine, Int> {
+        var failure: Exception? = null
+        for (rate in listOf(preferredRate, 48000, 44100).distinct()) {
+            try {
+                val format = AudioFormat(rate.toFloat(), 16, 1, true, false)
+                val line = AudioSystem.getLine(DataLine.Info(SourceDataLine::class.java, format)) as SourceDataLine
+                line.open(format); line.start()
+                return line to rate
+            } catch (e: Exception) { failure = e }
+        }
+        throw failure ?: IllegalStateException("No speaker is available")
+    }
+
     @Synchronized
     fun stop() {
         running.set(false)
+        playout.clear()
         closeLines()
         decoder?.release(); encoder?.release()
         decoder = null; encoder = null
@@ -95,7 +142,7 @@ class CallAudio(private val send: (AudioFrame) -> Boolean, private val notify: (
 
     private fun closeLines() {
         runCatching { input?.stop(); input?.close() }; input = null
-        runCatching { output?.drain(); output?.stop(); output?.close() }; output = null
+        runCatching { output?.flush(); output?.stop(); output?.close() }; output = null
     }
 
     override fun close() = stop()
