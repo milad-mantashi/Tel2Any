@@ -90,7 +90,7 @@ class TetherSession(
             Proto.CH_CONTROL -> {
                 val message = Message.parse(payload)
                 if (message.t == T.PING) {
-                    send(T.PONG, JSONObject().put("ts", message.b.optLong("ts")), message.re)
+                    send(T.PONG, JSONObject().put("ts", message.b.optLong("ts")), re = message.id)
                 }
                 listener.onMessage(message)
             }
