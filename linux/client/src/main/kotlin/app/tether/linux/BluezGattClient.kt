@@ -6,6 +6,7 @@ import org.freedesktop.dbus.annotations.DBusMemberName
 import org.freedesktop.dbus.connections.impl.DBusConnection
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
 import org.freedesktop.dbus.interfaces.DBusInterface
+import org.freedesktop.dbus.interfaces.DBusSigHandler
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.Variant
 import java.io.Closeable
@@ -74,7 +75,7 @@ class BluezGattClient(
     @Volatile private var rx: BluezGattCharacteristic? = null
     @Volatile private var tx: BluezGattCharacteristic? = null
     @Volatile private var devicePath: String? = null
-    private var signalHandler: org.freedesktop.dbus.DBusSigHandler<Properties.PropertiesChanged>? = null
+    private var signalHandler: DBusSigHandler<Properties.PropertiesChanged>? = null
 
     fun connect() {
         executor.execute {
@@ -131,7 +132,7 @@ class BluezGattClient(
         rx = bus.getRemoteObject("org.bluez", rxPath, BluezGattCharacteristic::class.java)
         tx = bus.getRemoteObject("org.bluez", txPath, BluezGattCharacteristic::class.java)
 
-        val handler = org.freedesktop.dbus.DBusSigHandler<Properties.PropertiesChanged> { signal ->
+        val handler = DBusSigHandler<Properties.PropertiesChanged> { signal ->
             if (signal.path.toString() == txPath && signal.interfaceName == "org.bluez.GattCharacteristic1") {
                 val bytes = signal.propertiesChanged["Value"]?.value
                 when (bytes) {
@@ -141,7 +142,7 @@ class BluezGattClient(
             }
         }
         signalHandler = handler
-        bus.addSigHandler(Properties.PropertiesChanged::class.java, handler)
+        bus.addSigHandler(Properties.PropertiesChanged::class.java, "org.bluez", handler)
         tx?.StartNotify()
         runCatching { adapter.StopDiscovery() }
         log("Bluetooth link ready (GATT)")
@@ -186,7 +187,7 @@ class BluezGattClient(
         runCatching { tx?.StopNotify() }
         devicePath?.let { path -> runCatching { connection?.getRemoteObject("org.bluez", path, BluezDevice::class.java)?.Disconnect() } }
         signalHandler?.let { handler ->
-            runCatching { connection?.removeSigHandler(Properties.PropertiesChanged::class.java, handler) }
+            runCatching { connection?.removeSigHandler(Properties.PropertiesChanged::class.java, "org.bluez", handler) }
         }
         rx = null; tx = null
         runCatching { connection?.disconnect() }
