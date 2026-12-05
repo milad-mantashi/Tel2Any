@@ -21,6 +21,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Avoid intermittent Maven Central 429s on shared runners, matching the repository CI.
+  TETHER_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+
 jobs:
   client:
     runs-on: ubuntu-24.04
