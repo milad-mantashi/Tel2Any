@@ -37,14 +37,11 @@ fun main() {
             override fun onMessage(message: Message) { AppWindow.instance?.receive(message) }
             override fun onAudio(frame: AudioFrame) { AppWindow.instance?.receiveAudio(frame) }
         }))
-        val link = modelLink(model)
+        val link = model.link
         AppWindow(model, identity, link).show()
     }
 }
 
-/* ClientModel keeps the narrow protocol API; this accessor is supplied by the concrete link in the window. */
-private fun modelLink(model: ClientModel): ClientLink =
-    model.javaClass.getDeclaredField("link").let { field -> field.isAccessible = true; field.get(model) as ClientLink }
 
 class AppWindow(
     private val model: ClientModel,
@@ -100,6 +97,7 @@ class AppWindow(
 
     fun setStatus(text: String) { SwingUtilities.invokeLater { status.text = "  $text" } }
     fun clientConnected() {
+        (link as? LinuxLink)?.startAudioPing()
         model.connected()
         setStatus(model.status)
     }
