@@ -40,6 +40,7 @@ class IdentityStore(
         pairCode = null
         peerName = name
         val p = read()
+        pairCode = null
         p.remove("pendingPairCode")
         p.setProperty("peerKey", Base64.getEncoder().encodeToString(peerKey))
         p.setProperty("peerName", name)
