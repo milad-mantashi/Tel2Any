@@ -1,0 +1,38 @@
+name: Linux client
+
+on:
+  push:
+    paths:
+      - "linux/**"
+      - "android/core/**"
+      - "android/gradle/**"
+      - "android/gradlew"
+      - "protocol/**"
+      - ".github/workflows/linux-client.yml"
+  pull_request:
+    paths:
+      - "linux/**"
+      - "android/core/**"
+      - "android/gradle/**"
+      - "android/gradlew"
+      - "protocol/**"
+      - ".github/workflows/linux-client.yml"
+
+permissions:
+  contents: read
+
+env:
+  # Avoid intermittent Maven Central 429s on shared runners, matching the repository CI.
+  TETHER_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test Linux client and shared protocol core
+        run: ./android/gradlew -p linux :client:test
