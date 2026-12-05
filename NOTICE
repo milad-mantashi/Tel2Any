@@ -42,6 +42,13 @@ The interactive Persian install guide (`docs/fa/install.html`) inlines 26 icons 
 ISC licence, Copyright (c) Lucide Contributors) and CSS generated with Tailwind CSS 3.4.17 (MIT); it loads nothing
 from other sites.
 
+
+The Linux desktop client uses dbus-java to access BlueZ over the system D-Bus (MIT):
+
+| Library | Version | Licence | Used for |
+| --- | --- | --- | --- |
+| dbus-java core and JNR Unix socket transport (`com.github.hypfvieh`) | 5.2.2 | MIT | BlueZ discovery, GATT connection, notifications and writes |
+
 LGPL note: spake2-android is used as an unmodified library. If you distribute an APK built from this project, the
 LGPL-3.0 applies to that component: provide its source (https://github.com/MuntashirAkon/spake2-java) and allow it
 to be replaced, for example by pointing to this repository's build instructions.
