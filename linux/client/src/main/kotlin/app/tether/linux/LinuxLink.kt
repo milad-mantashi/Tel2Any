@@ -23,6 +23,7 @@ class LinuxLink(
 ) : ClientLink {
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "tether-reconnect").apply { isDaemon = true } }
     private val starting = AtomicBoolean(false)
+    private val keepaliveStarted = AtomicBoolean(false)
     @Volatile private var stopped = false
     @Volatile private var pipe: BluezGattClient? = null
     @Volatile private var session: TetherSession? = null
@@ -126,7 +127,9 @@ class LinuxLink(
     override fun sendAudio(frame: AudioFrame): Boolean = session?.sendAudio(frame) ?: false
 
     fun startAudioPing() {
-        timer.scheduleAtFixedRate({ session?.takeIf { it.isUp }?.ping() }, 25, 25, TimeUnit.SECONDS)
+        if (keepaliveStarted.compareAndSet(false, true)) {
+            timer.scheduleAtFixedRate({ session?.takeIf { it.isUp }?.ping() }, 25, 25, TimeUnit.SECONDS)
+        }
     }
 
     override fun close() {
